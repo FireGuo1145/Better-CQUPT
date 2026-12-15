@@ -129,7 +129,7 @@ internal fun Feedback(model: MessageModel) {
 }
 
 @Composable
-internal fun MessageScreen(model: MessageModel, active: Boolean) {
+internal fun MessageObserver(model: MessageModel, active: Boolean) {
     val owner = LocalLifecycleOwner.current
     val page = model.page
     val thread = model.thread
@@ -139,8 +139,14 @@ internal fun MessageScreen(model: MessageModel, active: Boolean) {
             owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { model.observe() }
         }
     }
-    if (!secondary) return
-    BackHandler { model.back() }
+}
+
+@Composable
+internal fun MessageSubpage(model: MessageModel, page: MailPage, active: Boolean) {
+    var displayedThread by remember { mutableStateOf(model.thread) }
+    if (model.thread != null) displayedThread = model.thread
+    val thread = model.thread ?: displayedThread
+    BackHandler(enabled = active) { model.back() }
     val title = when (page) {
         MailPage.Requests -> "提醒列表"
         MailPage.Chat -> thread?.name.orEmpty()
@@ -165,7 +171,7 @@ internal fun MessageScreen(model: MessageModel, active: Boolean) {
         },
     ) { insets ->
         val body = Modifier.fillMaxSize().padding(insets).consumeWindowInsets(insets).padding(horizontal = 16.dp)
-        if (page == MailPage.Chat && thread != null) Chat(model, thread, body)
+        if (page == MailPage.Chat && thread != null) Chat(model, thread, body, active = active)
         else LazyColumn(
             modifier = body, contentPadding = PaddingValues(vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),

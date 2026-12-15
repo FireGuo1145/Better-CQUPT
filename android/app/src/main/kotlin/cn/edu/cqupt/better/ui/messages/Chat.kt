@@ -1,5 +1,9 @@
 package cn.edu.cqupt.better.ui.messages
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -10,6 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -19,6 +24,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import cn.edu.cqupt.better.data.Conversation
@@ -39,8 +48,8 @@ import cn.edu.cqupt.better.ui.Modal
 import kotlinx.coroutines.delay
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.CardDefaults
+import top.yukonga.miuix.kmp.basic.PopupPositionProvider
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 private enum class PeerAction { Menu, Remove, Block }
@@ -69,10 +78,14 @@ internal fun PeerMenu(model: MessageModel, peer: Peer) {
 }
 
 @Composable
-internal fun Chat(model: MessageModel, thread: Conversation, modifier: Modifier) {
+internal fun Chat(model: MessageModel, thread: Conversation, modifier: Modifier, active: Boolean = true) {
     val group = thread as? Group
     val account = model.account.userId
-    val rows = model.history.rows
+    var displayedRows by remember(thread.key) { mutableStateOf(model.history.rows) }
+    if (active && model.thread?.key == thread.key) displayedRows = model.history.rows
+    val rows = displayedRows
+    val context = LocalContext.current
+    val haptic = LocalHapticFeedback.current
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(rows, thread) {
         now = System.currentTimeMillis()
@@ -100,6 +113,7 @@ internal fun Chat(model: MessageModel, thread: Conversation, modifier: Modifier)
     LaunchedEffect(latest?.id) {
         if (latest != null && (list.firstVisibleItemIndex <= 1 || latest.sender == account)) list.scrollToItem(0)
     }
+    var menuMessage by remember { mutableStateOf<Message?>(null) }
     var selected by remember { mutableStateOf<Message?>(null) }
     Column(modifier.padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Detail(description)
@@ -109,6 +123,7 @@ internal fun Chat(model: MessageModel, thread: Conversation, modifier: Modifier)
         ) {
             items(rows.asReversed(), key = { it.id }) { message ->
                 val mine = message.sender == account
+                val deletable = group != null && message.canDelete(account, group, now)
                 Column(
                     Modifier.fillMaxWidth().padding(start = if (mine) 42.dp else 0.dp, end = if (mine) 0.dp else 42.dp),
                     horizontalAlignment = if (mine) Alignment.End else Alignment.Start,
@@ -118,17 +133,33 @@ internal fun Chat(model: MessageModel, thread: Conversation, modifier: Modifier)
                         val name = message.name.ifBlank { if (mine) "我" else "风梨用户" }
                         Detail(if (message.role in listOf("owner", "admin")) "$name  ·  ${roleLabel(message.role)}" else name)
                     }
-                    Bubble(message.content, mine)
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(message.time.campusDate("MM-dd HH:mm"), fontSize = 12.sp,
-                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
-                        if (group != null && message.canDelete(account, group, now)) {
-                            TextButton(
-                                text = "删除", onClick = { selected = message }, enabled = !model.busy,
-                                minWidth = 44.dp, minHeight = 32.dp, insideMargin = PaddingValues(4.dp),
-                            )
+                    Box {
+                        Bubble(message.content, mine) {
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            menuMessage = message
+                        }
+                        ActionMenu(
+                            show = menuMessage?.id == message.id,
+                            onDismiss = { menuMessage = null },
+                            alignment = if (mine) PopupPositionProvider.Align.End else PopupPositionProvider.Align.Start,
+                        ) {
+                            ActionRow("复制") {
+                                context.getSystemService(ClipboardManager::class.java)
+                                    ?.setPrimaryClip(ClipData.newPlainText("message", message.content))
+                                menuMessage = null
+                            }
+                            if (deletable) {
+                                ActionRow("删除", enabled = !model.busy, danger = true) {
+                                    menuMessage = null
+                                    selected = message
+                                }
+                            }
                         }
                     }
+                    Text(
+                        message.time.campusDate("MM-dd HH:mm"), fontSize = 12.sp,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    )
                 }
             }
             if (rows.isEmpty()) item { Detail(if (model.loading) "正在加载…" else "暂无消息") }
@@ -153,10 +184,16 @@ internal fun Chat(model: MessageModel, thread: Conversation, modifier: Modifier)
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun Bubble(text: String, mine: Boolean) {
+private fun Bubble(text: String, mine: Boolean, onLongClick: () -> Unit) {
     val colors = MiuixTheme.colorScheme
     Card(
+        modifier = Modifier.clip(RoundedCornerShape(18.dp)).combinedClickable(
+            onClick = {},
+            onLongClick = onLongClick,
+            onLongClickLabel = "消息操作",
+        ),
         cornerRadius = 18.dp, insideMargin = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
         colors = CardDefaults.defaultColors(color = if (mine) colors.primary else colors.surfaceContainer),
     ) {

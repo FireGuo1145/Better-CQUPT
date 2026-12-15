@@ -146,12 +146,17 @@ internal data class FreeSlot(
     }
 }
 
-internal suspend fun CampusApi.curriculum(account: Account, refresh: Boolean): Curriculum {
+internal data class FetchedCurriculum(val curriculum: Curriculum, val raw: JSONObject)
+
+internal suspend fun CampusApi.fetchCurriculum(account: Account, refresh: Boolean): FetchedCurriculum {
     val response = if (account.cloud) cloud(
         "curriculum", account.token, query = if (refresh) mapOf("refresh" to "1") else emptyMap(),
     ) else directCurriculum(checkNotNull(account.identity))
-    return parseCurriculum(response, account.studentNo)
+    return FetchedCurriculum(parseCurriculum(response, account.studentNo), response)
 }
+
+internal suspend fun CampusApi.curriculum(account: Account, refresh: Boolean): Curriculum =
+    fetchCurriculum(account, refresh).curriculum
 
 internal suspend fun CampusApi.cloudTodos(token: String) = parseTodos(cloud("todos", token).getJSONArray("todos"))
 

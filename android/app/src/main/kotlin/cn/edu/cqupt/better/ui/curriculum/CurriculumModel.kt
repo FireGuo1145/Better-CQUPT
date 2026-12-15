@@ -16,7 +16,8 @@ import cn.edu.cqupt.better.data.FreeSlot
 import cn.edu.cqupt.better.data.ScheduleItem
 import cn.edu.cqupt.better.data.cloudTodos
 import cn.edu.cqupt.better.data.createTodo
-import cn.edu.cqupt.better.data.curriculum
+import cn.edu.cqupt.better.data.fetchCurriculum
+import cn.edu.cqupt.better.data.parseCurriculum
 import cn.edu.cqupt.better.data.parseTodos
 import cn.edu.cqupt.better.data.userMessage
 import cn.edu.cqupt.better.leadOptions
@@ -27,6 +28,7 @@ import java.util.UUID
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import org.json.JSONArray
+import org.json.JSONObject
 
 internal class CurriculumModel(
     private val context: Application, private val api: CampusApi, private val account: Account,
@@ -52,7 +54,27 @@ internal class CurriculumModel(
     var slot by mutableStateOf<FreeSlot?>(null)
     private var todosLoaded = false
 
-    init { refresh(force = false) }
+    init {
+        restoreCache()
+        refresh(force = false)
+    }
+
+    private fun restoreCache() {
+        if (!account.cloud) return
+        preferences.getString("curriculum", null)?.let { raw ->
+            runCatching { parseCurriculum(JSONObject(raw), account.studentNo) }
+                .onSuccess { curriculum = it }
+                .onFailure { preferences.edit { remove("curriculum") } }
+        }
+        preferences.getString("todos", null)?.let { raw ->
+            runCatching { parseTodos(JSONArray(raw)) }
+                .onSuccess {
+                    todos = it
+                    todosLoaded = true
+                }
+                .onFailure { preferences.edit { remove("todos") } }
+        }
+    }
 
     fun refresh(force: Boolean = true) {
         if (busy) return
@@ -66,11 +88,15 @@ internal class CurriculumModel(
                         else parseTodos(JSONArray(preferences.getString("todos", "[]")))
                     }
                 }
-                val result = runCatching { api.curriculum(account, force) }
-                result.onSuccess { curriculum = it }.onFailure { error = it.userMessage() }
+                val result = runCatching { api.fetchCurriculum(account, force) }
+                result.onSuccess { fetched ->
+                    curriculum = fetched.curriculum
+                    if (account.cloud) preferences.edit { putString("curriculum", fetched.raw.toString()) }
+                }.onFailure { error = it.userMessage() }
                 todoJob.await().onSuccess {
                     todos = it
                     todosLoaded = true
+                    if (account.cloud) preferences.edit { putString("todos", JSONArray(it.map { item -> item.todoJson() }).toString()) }
                 }.onFailure { error = "待办更新失败，" + it.userMessage() }
                 if (curriculum != null) syncReminders()
             } finally { busy = false }
@@ -121,7 +147,7 @@ internal class CurriculumModel(
                         else item.copy(todoId = UUID.randomUUID().toString())
                     todos + created
                 }
-                if (!account.cloud) preferences.edit { putString("todos", JSONArray(next.map { it.todoJson() }).toString()) }
+                preferences.edit { putString("todos", JSONArray(next.map { it.todoJson() }).toString()) }
                 todos = next
                 syncReminders()
                 onDone()

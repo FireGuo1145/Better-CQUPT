@@ -155,10 +155,12 @@ internal fun Field(
 
 @Composable
 internal fun ActionMenu(
-    show: Boolean, onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit,
+    show: Boolean, onDismiss: () -> Unit,
+    alignment: PopupPositionProvider.Align = PopupPositionProvider.Align.End,
+    content: @Composable ColumnScope.() -> Unit,
 ) {
     OverlayListPopup(
-        show = show, onDismissRequest = onDismiss, minWidth = 204.dp, alignment = PopupPositionProvider.Align.End,
+        show = show, onDismissRequest = onDismiss, minWidth = 204.dp, alignment = alignment,
     ) {
         Card(insideMargin = PaddingValues(horizontal = 18.dp, vertical = 10.dp)) {
             Column(content = content)
