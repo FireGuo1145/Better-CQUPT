@@ -1,0 +1,295 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Better CQUPT 服务端管理后台</title>
+<style>
+:root{--bg:#0f1115;--card:#181c24;--line:#2a303d;--text:#e8ecf3;--muted:#8d96a8;--accent:#4ade80;--warn:#fbbf24;--bad:#f87171}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:14px/1.5 -apple-system,BlinkMacSystemFont,"PingFang SC","Noto Sans SC",sans-serif}
+.wrap{max-width:1160px;margin:0 auto;padding:20px}
+header{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:18px}
+h1{margin:0;font-size:20px}
+.muted{color:var(--muted);font-size:12px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:14px}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+input,button{font:inherit;border-radius:10px;border:1px solid var(--line);background:#12151c;color:var(--text);padding:8px 12px}
+input:focus{outline:none;border-color:var(--accent)}
+button{cursor:pointer;font-weight:600}
+button.primary{background:#1c3d28;border-color:#3a7d52;color:#b8f7cb}
+button.warn{background:#3b2f14;border-color:#7c5e1a;color:#fde68a}
+button.danger{background:#3c1a1d;border-color:#7f2d34;color:#fecaca}
+button.tab.active{background:#204430;border-color:#4db874;color:#b9f7ca}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin-bottom:14px}
+.stat{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px}
+.stat b{display:block;font-size:22px;color:var(--accent);font-variant-numeric:tabular-nums}
+.stat span{font-size:12px;color:var(--muted)}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th,td{text-align:left;padding:9px 8px;border-bottom:1px solid var(--line);vertical-align:top;word-break:break-word}
+th{color:var(--muted);font-weight:600;white-space:nowrap}
+.table-wrap{overflow-x:auto}
+.pill{display:inline-block;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:600}
+.pill.ok{background:#183a24;color:#9ef5bc}
+.pill.bad{background:#421c20;color:#fca5a5}
+.pill.warn{background:#3d2f12;color:#fde68a}
+.mono{font-family:ui-monospace,Menlo,monospace;font-size:12px}
+dialog{background:var(--card);color:var(--text);border:1px solid var(--line);border-radius:16px;padding:20px;max-width:440px;width:92%}
+dialog::backdrop{background:#0009}
+label.f{display:flex;flex-direction:column;gap:4px;margin-bottom:10px;font-size:12px;color:var(--muted)}
+.err{color:var(--bad);font-size:12px;margin-top:8px}
+.hidden{display:none}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div><h1>Better CQUPT 服务端管理后台</h1><div class="muted">SQLite 全量数据查看 · 用户编辑 / 封禁 / 删除</div></div>
+    <div id="top-actions" class="row hidden">
+      <button onclick="loadOverview()">↻ 刷新</button>
+      <button class="danger" onclick="logout()">退出后台</button>
+    </div>
+  </header>
+
+  <div id="login-box" class="card" style="max-width:420px;margin:40px auto">
+    <h2 style="margin:0 0 8px;font-size:16px">管理员验证</h2>
+    <p class="muted" style="margin:0 0 12px">请输入服务端环境变量 <code>ADMIN_TOKEN</code>。</p>
+    <div class="row">
+      <input id="token-input" type="password" placeholder="ADMIN_TOKEN" style="flex:1" onkeydown="if(event.key==='Enter')login()" />
+      <button class="primary" onclick="login()">进入</button>
+    </div>
+    <div id="login-err" class="err"></div>
+  </div>
+
+  <div id="panel" class="hidden">
+    <div id="stats" class="stats"></div>
+    <div class="card">
+      <div class="row" style="justify-content:space-between;margin-bottom:8px">
+        <div><b>系统提醒一键群发</b> <span class="muted">以「系统提醒 (ID: 1)」身份向所有正常用户群发消息</span></div>
+        <span id="bc-status" class="muted"></span>
+      </div>
+      <div class="row">
+        <input id="bc-input" maxlength="500" placeholder="输入要群发的系统通知内容（最多 500 字）" style="flex:1;min-width:240px" onkeydown="if(event.key==='Enter')sendBroadcast()" />
+        <button class="primary" onclick="sendBroadcast()">一键群发</button>
+      </div>
+    </div>
+    <div class="row" style="margin-bottom:12px">
+      <button class="tab active" data-tab="users" onclick="switchTab('users')">用户管理</button>
+      <button class="tab" data-tab="messages" onclick="switchTab('messages')">消息记录 (7天)</button>
+      <button class="tab" data-tab="friends" onclick="switchTab('friends')">好友与申请</button>
+      <button class="tab" data-tab="todos" onclick="switchTab('todos')">课表待办</button>
+      <input id="search" placeholder="筛选关键字（用户名 / 学号 / 内容）" style="margin-left:auto;min-width:220px" oninput="render()" />
+    </div>
+    <div id="content" class="card"></div>
+  </div>
+</div>
+
+<dialog id="edit-dlg">
+  <h3 style="margin:0 0 12px">编辑用户</h3>
+  <input type="hidden" id="e-id" />
+  <label class="f">用户名<input id="e-username" /></label>
+  <label class="f">邮箱<input id="e-email" /></label>
+  <label class="f">学号（10位，留空表示解绑）<input id="e-student" maxlength="10" /></label>
+  <label class="f">统一认证码（7位，留空表示解绑）<input id="e-unify" maxlength="7" /></label>
+  <div id="e-err" class="err"></div>
+  <div class="row" style="justify-content:flex-end;margin-top:14px">
+    <button onclick="document.getElementById('edit-dlg').close()">取消</button>
+    <button class="primary" onclick="saveEdit()">保存</button>
+  </div>
+</dialog>
+
+<script>
+let token = sessionStorage.getItem('bcq_admin_token') || '';
+let data = null;
+let tab = 'users';
+
+function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function fmtTime(v){if(!v)return '—';const d=new Date(v);return isNaN(d)?String(v):d.toLocaleString('zh-CN')}
+
+async function api(path, opts={}){
+  const res = await fetch(path, {
+    ...opts,
+    headers: {'Authorization':'Bearer '+token,'Content-Type':'application/json',...(opts.headers||{})}
+  });
+  const body = await res.json().catch(()=>({}));
+  if(!res.ok) throw new Error(body.error || ('HTTP '+res.status));
+  return body;
+}
+
+async function login(){
+  token = document.getElementById('token-input').value.trim();
+  document.getElementById('login-err').textContent = '';
+  try{
+    await loadOverview();
+    sessionStorage.setItem('bcq_admin_token', token);
+    document.getElementById('login-box').classList.add('hidden');
+    document.getElementById('panel').classList.remove('hidden');
+    document.getElementById('top-actions').classList.remove('hidden');
+  }catch(e){
+    document.getElementById('login-err').textContent = e.message;
+  }
+}
+
+function logout(){
+  sessionStorage.removeItem('bcq_admin_token');
+  token = '';
+  location.reload();
+}
+
+async function loadOverview(){
+  data = await api('/api/admin/overview');
+  renderStats();
+  render();
+}
+
+function switchTab(next){
+  tab = next;
+  document.querySelectorAll('button.tab').forEach(b=>b.classList.toggle('active', b.dataset.tab===tab));
+  render();
+}
+
+function userLabel(id){
+  const u = data?.users?.find(x=>x.id===id);
+  return u ? `${u.username} (${u.studentNo||u.id.slice(0,8)})` : id;
+}
+
+function renderStats(){
+  const banned = data.users.filter(u=>u.banned).length;
+  document.getElementById('stats').innerHTML = [
+    ['总用户', data.users.length],
+    ['已封禁', banned],
+    ['活跃会话', data.activeSessions],
+    ['好友关系', data.friendships.length],
+    ['待处理申请', data.friendRequests.filter(r=>r.status==='pending').length],
+    ['7天内消息', data.messages.length],
+    ['课表待办', data.todos.length],
+  ].map(([k,v])=>`<div class="stat"><b>${v}</b><span>${k}</span></div>`).join('');
+}
+
+function render(){
+  if(!data) return;
+  const q = document.getElementById('search').value.trim().toLowerCase();
+  const box = document.getElementById('content');
+  if(tab === 'users'){
+    const list = data.users.filter(u => !q || JSON.stringify(u).toLowerCase().includes(q));
+    box.innerHTML = `<div class="table-wrap"><table>
+      <thead><tr><th>用户名 / ID</th><th>学号 / 认证码</th><th>邮箱 / OIDC Sub</th><th>状态</th><th>创建时间</th><th>操作</th></tr></thead>
+      <tbody>${list.map(u=>`<tr>
+        <td><b>${esc(u.username)}</b><div class="mono muted">${esc(u.id)}</div></td>
+        <td class="mono">${esc(u.studentNo||'未绑定')}<div class="muted">${esc(u.unifyId||'—')}</div></td>
+        <td>${esc(u.email||'—')}<div class="mono muted">${esc(u.oidcSub)}</div></td>
+        <td>
+          ${u.banned?`<span class="pill bad">已封禁</span><div class="muted">${esc(u.banReason)}</div>`:`<span class="pill ok">正常</span>`}
+        </td>
+        <td class="muted">${fmtTime(u.createdAt)}</td>
+        <td><div class="row">
+          <button onclick="openEdit('${esc(u.id)}')">编辑</button>
+          <button class="${u.banned?'primary':'warn'}" onclick="toggleBan('${esc(u.id)}',${!u.banned})">${u.banned?'解封':'封禁'}</button>
+          <button class="danger" onclick="delUser('${esc(u.id)}')">删除</button>
+        </div></td>
+      </tr>`).join('')}</tbody></table></div>`;
+  } else if(tab === 'messages'){
+    const list = data.messages.filter(m => !q || JSON.stringify(m).toLowerCase().includes(q) || userLabel(m.fromUserId).toLowerCase().includes(q) || userLabel(m.toUserId).toLowerCase().includes(q));
+    box.innerHTML = `<div class="table-wrap"><table>
+      <thead><tr><th>ID</th><th>发送方</th><th>接收方</th><th>内容</th><th>时间</th><th>操作</th></tr></thead>
+      <tbody>${list.map(m=>`<tr>
+        <td class="mono">${m.id}</td>
+        <td>${esc(userLabel(m.fromUserId))}</td>
+        <td>${esc(userLabel(m.toUserId))}</td>
+        <td>${esc(m.content)}</td>
+        <td class="muted">${fmtTime(m.createdAt)}</td>
+        <td><button class="danger" onclick="delMsg(${m.id})">删除</button></td>
+      </tr>`).join('')}</tbody></table></div>`;
+  } else if(tab === 'friends'){
+    box.innerHTML = `<h3 style="margin:0 0 8px">已建立好友关系 (${data.friendships.length})</h3>
+      <div class="table-wrap"><table><thead><tr><th>用户 A</th><th>用户 B</th><th>成为好友时间</th></tr></thead>
+      <tbody>${data.friendships.map(f=>`<tr><td>${esc(userLabel(f.userA))}</td><td>${esc(userLabel(f.userB))}</td><td class="muted">${fmtTime(f.createdAt)}</td></tr>`).join('')}</tbody></table></div>
+      <h3 style="margin:18px 0 8px">好友申请记录 (${data.friendRequests.length})</h3>
+      <div class="table-wrap"><table><thead><tr><th>申请人</th><th>目标用户</th><th>附言</th><th>状态</th><th>时间</th></tr></thead>
+      <tbody>${data.friendRequests.map(r=>`<tr><td>${esc(userLabel(r.fromUserId))}</td><td>${esc(userLabel(r.toUserId))}</td><td>${esc(r.note||'—')}</td><td><span class="pill ${r.status==='accepted'?'ok':r.status==='pending'?'warn':'bad'}">${esc(r.status)}</span></td><td class="muted">${fmtTime(r.createdAt)}</td></tr>`).join('')}</tbody></table></div>`;
+  } else if(tab === 'todos'){
+    const list = data.todos.filter(t => !q || JSON.stringify(t).toLowerCase().includes(q) || userLabel(t.userId).toLowerCase().includes(q));
+    box.innerHTML = `<div class="table-wrap"><table>
+      <thead><tr><th>用户</th><th>标题</th><th>日期 / 时间</th><th>节次</th><th>备注</th></tr></thead>
+      <tbody>${list.map(t=>`<tr><td>${esc(userLabel(t.userId))}</td><td><b>${esc(t.title)}</b></td><td class="mono">${esc(t.date)} ${esc(t.startTime)}-${esc(t.endTime)}</td><td>第${t.week}周 第${(t.periods||[]).join(',')}节</td><td>${esc(t.note||'—')}</td></tr>`).join('')}</tbody></table></div>`;
+  }
+}
+
+function openEdit(id){
+  const u = data?.users?.find(x=>x.id===id);
+  if(!u) return;
+  document.getElementById('e-id').value = u.id;
+  document.getElementById('e-username').value = u.username||'';
+  document.getElementById('e-email').value = u.email||'';
+  document.getElementById('e-student').value = u.studentNo||'';
+  document.getElementById('e-unify').value = u.unifyId||'';
+  document.getElementById('e-err').textContent = '';
+  document.getElementById('edit-dlg').showModal();
+}
+
+async function saveEdit(){
+  const id = document.getElementById('e-id').value;
+  try{
+    await api('/api/admin/users/'+encodeURIComponent(id), {
+      method:'PUT',
+      body: JSON.stringify({
+        username: document.getElementById('e-username').value.trim(),
+        email: document.getElementById('e-email').value.trim(),
+        studentNo: document.getElementById('e-student').value.trim(),
+        unifyId: document.getElementById('e-unify').value.trim(),
+      })
+    });
+    document.getElementById('edit-dlg').close();
+    await loadOverview();
+  }catch(e){
+    document.getElementById('e-err').textContent = e.message;
+  }
+}
+
+async function toggleBan(id, banned){
+  const reason = banned ? (prompt('请输入封禁原因（可选）：', '违反社区规范') ?? null) : '';
+  if(banned && reason === null) return;
+  await api('/api/admin/users/'+encodeURIComponent(id)+'/ban', {
+    method:'POST',
+    body: JSON.stringify({banned, reason})
+  });
+  await loadOverview();
+}
+
+async function delUser(id){
+  const u = data?.users?.find(x=>x.id===id);
+  if(!confirm('确定永久删除用户「'+(u?.username||id)+'」及其全部会话、待办、好友与消息？此操作不可恢复！')) return;
+  await api('/api/admin/users/'+encodeURIComponent(id), {method:'DELETE'});
+  await loadOverview();
+}
+
+async function delMsg(id){
+  if(!confirm('删除这条消息？')) return;
+  await api('/api/admin/messages/'+id, {method:'DELETE'});
+  await loadOverview();
+}
+
+async function sendBroadcast(){
+  const input = document.getElementById('bc-input');
+  const status = document.getElementById('bc-status');
+  const content = input.value.trim();
+  if(!content){ status.textContent = '请输入群发内容'; return; }
+  if(!confirm('确定以「系统提醒」向所有正常用户群发这条消息？\n\n' + content)) return;
+  status.textContent = '发送中…';
+  try{
+    const res = await api('/api/admin/broadcast', {method:'POST', body: JSON.stringify({content})});
+    input.value = '';
+    status.textContent = '已向 ' + res.sent + ' 位用户发送系统提醒';
+    await loadOverview();
+  }catch(e){
+    status.textContent = '群发失败：' + e.message;
+  }
+}
+
+if(token){
+  document.getElementById('token-input').value = token;
+  login();
+}
+</script>
+</body>
+</html>

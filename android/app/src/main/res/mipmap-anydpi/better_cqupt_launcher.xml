@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Pre-adaptive launchers use the same foreground and background as Android 8+. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:width="48dp" android:height="48dp">
+        <shape android:shape="rectangle">
+            <solid android:color="@color/better_cqupt_icon_background" />
+            <corners android:radius="13dp" />
+        </shape>
+    </item>
+    <item android:width="48dp" android:height="48dp">
+        <bitmap android:src="@mipmap/better_cqupt_foreground" android:gravity="fill" android:filter="true" />
+    </item>
+</layer-list>

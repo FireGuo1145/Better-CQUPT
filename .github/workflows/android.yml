@@ -1,0 +1,114 @@
+name: Build Better CQUPT
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: better-cqupt-release
+  cancel-in-progress: false
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Assign increasing release version
+        run: |
+          if ! [[ "$GITHUB_RUN_NUMBER" =~ ^[1-9][0-9]*$ ]]; then
+            echo "::error::Invalid Actions run number"
+            exit 1
+          fi
+          # The previous repository shipped 1.0.48 (versionCode 49).
+          PATCH=$((48 + GITHUB_RUN_NUMBER))
+          VERSION_CODE=$((PATCH + 1))
+          VERSION_NAME="1.0.$PATCH"
+          if [ "$VERSION_CODE" -gt 2100000000 ]; then
+            echo "::error::Android versionCode limit exceeded"
+            exit 1
+          fi
+          echo "ANDROID_VERSION_CODE=$VERSION_CODE" >> "$GITHUB_ENV"
+          echo "ANDROID_VERSION_NAME=$VERSION_NAME" >> "$GITHUB_ENV"
+          echo "### Better CQUPT $VERSION_NAME (versionCode $VERSION_CODE)" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+      - name: Prepare Android SDK (Platform 37)
+        run: |
+          export ANDROID_HOME="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          echo "ANDROID_HOME=$ANDROID_HOME" >> "$GITHUB_ENV"
+          SDKMGR="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDKMGR" --licenses > /dev/null 2>&1 || true
+          "$SDKMGR" --install "platforms;android-37.0" "build-tools;36.0.0"
+      - name: Run Android unit tests, lint and debug build
+        working-directory: android
+        run: sh ./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
+      - name: Restore fixed release keystore
+        id: signing
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [[ -z "$ANDROID_KEYSTORE_BASE64$ANDROID_KEYSTORE_PASSWORD$ANDROID_KEY_ALIAS$ANDROID_KEY_PASSWORD" ]]; then
+            echo "::notice::Signing secrets are not configured. Skipping release."
+            echo "未配置签名，已完成测试、Lint 和 Debug 构建，跳过 Release。" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          for name in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
+            if [ -z "${!name}" ]; then
+              echo "::error::Missing GitHub Actions secret: $name"
+              exit 1
+            fi
+          done
+          umask 077
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/better-cqupt-release.keystore"
+          test -s "$RUNNER_TEMP/better-cqupt-release.keystore"
+          echo "ready=true" >> "$GITHUB_OUTPUT"
+      - name: Build signed release APK
+        if: steps.signing.outputs.ready == 'true'
+        working-directory: android
+        env:
+          ANDROID_KEYSTORE_PATH: ${{ runner.temp }}/better-cqupt-release.keystore
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: sh ./gradlew :app:assembleRelease --no-daemon
+      - name: Verify APK signature and release version
+        if: steps.signing.outputs.ready == 'true'
+        run: |
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs android/app/build/outputs/apk/release/app-release.apk
+          python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          out = Path('android/app/build/outputs/apk/release')
+          meta = json.loads((out / 'output-metadata.json').read_text())
+          apk, = meta['elements']
+          expected = {'versionName': os.environ['ANDROID_VERSION_NAME'], 'versionCode': int(os.environ['ANDROID_VERSION_CODE'])}
+          if meta['applicationId'] != 'cn.edu.cqupt.better' or apk['outputFile'] != 'app-release.apk':
+              raise SystemExit('Unexpected application ID or release artifact')
+          if any(apk[key] != value for key, value in expected.items()):
+              raise SystemExit('APK version does not match the assigned Actions version')
+          info = {**expected, 'runNumber': int(os.environ['GITHUB_RUN_NUMBER']), 'commit': os.environ['GITHUB_SHA']}
+          (out / 'version.json').write_text(json.dumps(info, indent=2) + '\n')
+          PY
+      - uses: actions/upload-artifact@v4
+        if: steps.signing.outputs.ready == 'true'
+        with:
+          name: better-cqupt-${{ env.ANDROID_VERSION_NAME }}-release-apk
+          path: |
+            android/app/build/outputs/apk/release/app-release.apk
+            android/app/build/outputs/apk/release/version.json
+          if-no-files-found: error
+      - name: Remove temporary keystore
+        if: always()
+        run: |
+          # Only remove this explicitly named file inside the runner's temporary directory.
+          test -n "$RUNNER_TEMP" && test "${RUNNER_TEMP:0:1}" = /
+          rm -f -- "$RUNNER_TEMP/better-cqupt-release.keystore"

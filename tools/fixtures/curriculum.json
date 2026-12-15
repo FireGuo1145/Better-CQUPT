@@ -1,0 +1,15 @@
+{
+  "student_id": "2023000001",
+  "student_name": "示例同学",
+  "academic_year": "2026-2027",
+  "semester": "1",
+  "week_1_monday": "2026-09-07T00:00:00",
+  "updated_at": "2026-11-20T18:00:00+08:00",
+  "instances": [
+    {"course":"示例高等数学","course_id":"DEMO01","class_id":"DEMO-A","course_type":"必修","credit":"4","teacher":"示例教师","week":11,"week_str":"1-18周","day":1,"periods":[1,2],"date":"2026-11-16","start_time":"08:00","end_time":"09:40","location":"示例教学楼101","type":"常规"},
+    {"course":"示例程序设计","course_id":"DEMO02","teacher":"示例教师","week":11,"day":2,"periods":[5,6],"date":"2026-11-17","start_time":"14:00","end_time":"15:40","location":"示例实验室","type":"常规"},
+    {"course":"示例课程考试","week":11,"day":6,"periods":[3,4],"date":"2026-11-21","start_time":"10:10","end_time":"12:10","location":"示例考场","type":"考试"},
+    {"course":"示例高等数学","course_id":"DEMO01","week":12,"day":1,"periods":[1,2],"date":"2026-11-23","start_time":"08:00","end_time":"09:40","location":"示例教学楼101","type":"常规"},
+    {"course":"示例冲突课程","course_id":"DEMO03","week":12,"day":1,"periods":[2,3],"date":"2026-11-23","start_time":"08:55","end_time":"11:00","location":"示例教学楼202","type":"代课","description":"示例备注：与另一课程部分重叠"}
+  ]
+}

@@ -1,0 +1,9 @@
+{
+ "code": 10200,
+ "msg": "请求成功",
+ "data": {
+  "msg": "登录成功",
+  "token": "mock-token-abc",
+  "publicKey": "mock"
+ }
+}
