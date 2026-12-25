@@ -1,24 +1,15 @@
 package cn.edu.cqupt.better.ui
 
-import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.consumeWindowInsets
-import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -26,88 +17,100 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import cn.edu.cqupt.better.BuildConfig
 import cn.edu.cqupt.better.R
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import top.yukonga.miuix.kmp.basic.Scaffold
-import top.yukonga.miuix.kmp.basic.SmallTopAppBar
-import top.yukonga.miuix.kmp.basic.Text
+import ui.feice.mochi.basic.Text
+import ui.feice.mochi.icons.MochiLucideIcon
+import ui.feice.mochi.list.MochiListRow
+import ui.feice.mochi.list.MochiListSection
+import ui.feice.mochi.navigation.MochiBackButton
+import ui.feice.mochi.navigation.MochiCompactTitleScaffold
+import ui.feice.mochi.shape.MochiRoundedRectangle
+import ui.feice.mochi.theme.MochiTheme
 
 @Composable
 internal fun AppLogo() {
     Image(
-        painterResource(R.mipmap.better_cqupt_foreground), contentDescription = null,
-        modifier = Modifier.size(80.dp).clip(RoundedCornerShape(22.dp))
+        painter = painterResource(R.mipmap.better_cqupt_foreground),
+        contentDescription = null,
+        modifier = Modifier
+            .size(80.dp)
+            .clip(MochiRoundedRectangle(22.dp))
             .background(colorResource(R.color.better_cqupt_icon_background)),
     )
 }
 
 @Composable
-internal fun AboutPage(onBack: () -> Unit, active: Boolean = true) {
+internal fun AboutPage(onLicenses: () -> Unit) {
     val context = LocalContext.current
-    var licenses by rememberSaveable { mutableStateOf(false) }
-    val back: () -> Unit = { if (licenses) licenses = false else onBack() }
-    BackHandler(enabled = active, onBack = back)
-    AnimatedContent(
-        targetState = licenses,
-        transitionSpec = { pageTransition { if (it) 1 else 0 } },
-        label = "about",
-    ) { showLicenses ->
-        Scaffold(
-            modifier = Modifier.fillMaxSize(),
-            topBar = {
-                SmallTopAppBar(
-                    title = if (showLicenses) "开源许可" else "关于",
-                    navigationIcon = { IconAction(CampusIcons.Back, "返回", onClick = back) },
-                )
-            },
-        ) { insets ->
-            val body = Modifier.fillMaxSize().padding(insets).consumeWindowInsets(insets)
-            if (showLicenses) {
-                LicenseText(body)
-            } else {
-                Column(
-                    body.verticalScroll(rememberScrollState()).padding(16.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Column(
-                        Modifier.padding(vertical = 20.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        AppLogo()
-                        Text(stringResource(R.string.app_name), fontSize = 26.sp, fontWeight = FontWeight.Bold)
-                        Detail("版本 ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
-                    }
-                    Panel("应用简介") {
-                        Detail("查看课表、安排待办、设置课前提醒。使用风梨通行证登录后，还可以同步待办，与好友聊天。")
-                    }
-                    Panel {
-                        ActionRow("应用信息", "在系统设置中管理通知、权限和存储空间", onClick = context::openAppSettings)
-                        ActionRow("开源许可", "Miuix  ·  Apache License 2.0") { licenses = true }
-                    }
-                }
-            }
+    MochiCompactTitleScaffold(
+        title = "关于",
+        navigationIcon = { MochiBackButton() },
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            AppLogo()
+            Text(
+                text = stringResource(R.string.app_name),
+                style = MochiTheme.textStyles.headlineSmall,
+            )
+            Detail("版本 ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
+        }
+        MochiListSection(
+            header = "应用简介",
+            footer = "使用风梨通行证登录后，还可以同步待办，与好友聊天。",
+        ) {
+            MochiListRow(
+                title = "Better CQUPT",
+                subtitle = "查看课表、安排待办、设置课前提醒。",
+                leading = { MochiLucideIcon("graduation-cap") },
+            )
+        }
+        MochiListSection {
+            MochiListRow(
+                title = "应用信息",
+                subtitle = "在系统设置中管理通知、权限和存储空间",
+                chevron = true,
+                leading = { MochiLucideIcon("sliders-horizontal") },
+                onClick = context::openAppSettings,
+            )
+            MochiListRow(
+                title = "开源许可",
+                subtitle = "Mochi Compose / Apache License 2.0",
+                chevron = true,
+                leading = { MochiLucideIcon("file-text") },
+                onClick = onLicenses,
+            )
         }
     }
 }
 
 @Composable
-private fun LicenseText(modifier: Modifier) {
+internal fun LicensesPage() {
     val assets = LocalContext.current.assets
     val text by produceState("", assets) {
         value = withContext(Dispatchers.IO) {
-            listOf("Miuix.txt", "Apache-2.0.txt").joinToString("\n\n") { file ->
+            listOf("Mochi.txt", "Apache-2.0.txt").joinToString("\n\n") { file ->
                 assets.open("licenses/$file").bufferedReader().useLines { lines ->
                     lines.joinToString("\n") { it.trim() }.trim()
                 }
             }
         }
     }
-    Text(text, modifier.verticalScroll(rememberScrollState()).padding(16.dp), fontSize = 14.sp)
+    MochiCompactTitleScaffold(
+        title = "开源许可",
+        navigationIcon = { MochiBackButton() },
+    ) {
+        Text(
+            text = text,
+            style = MochiTheme.textStyles.footnote,
+            color = MochiTheme.colorScheme.onSurfaceVariant,
+        )
+    }
 }

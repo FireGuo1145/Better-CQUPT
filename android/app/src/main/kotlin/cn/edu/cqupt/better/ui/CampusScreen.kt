@@ -2,34 +2,23 @@ package cn.edu.cqupt.better.ui
 
 import android.app.Application
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.Crossfade
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.interaction.collectIsDraggedAsState
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -37,48 +26,39 @@ import cn.edu.cqupt.better.data.Account
 import cn.edu.cqupt.better.ui.curriculum.CurriculumModel
 import cn.edu.cqupt.better.ui.curriculum.CurriculumPage
 import cn.edu.cqupt.better.ui.login.LoginViewModel
-import cn.edu.cqupt.better.ui.messages.FriendMenu
 import cn.edu.cqupt.better.ui.messages.MailPage
 import cn.edu.cqupt.better.ui.messages.MessageModel
 import cn.edu.cqupt.better.ui.messages.MessageObserver
 import cn.edu.cqupt.better.ui.messages.MessageSubpage
+import cn.edu.cqupt.better.ui.messages.MessagesTopBarActions
 import cn.edu.cqupt.better.ui.messages.messagesPage
-import kotlinx.coroutines.CoroutineStart
-import kotlinx.coroutines.launch
-import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
-import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
-import top.yukonga.miuix.kmp.basic.TopAppBar
-import top.yukonga.miuix.kmp.basic.Scaffold
+import ui.feice.mochi.basic.MochiTabBarDefaults
+import ui.feice.mochi.navigation.MochiCompactTitleScaffold
+import ui.feice.mochi.navigation.MochiLazyCompactTitleScaffold
+import ui.feice.mochi.navigation.MochiNavDisplay
+import ui.feice.mochi.navigation.MochiTabScaffold
+import ui.feice.mochi.navigation.MochiTabScaffoldState
+import ui.feice.mochi.navigation.rememberMochiTabScaffoldState
+import ui.feice.mochi.utils.MochiHapticProfile
 
-private enum class CampusRoute(val depth: Int) {
-    Main(0),
-    About(1),
-    Requests(1),
-    Chat(1),
-    GroupInfo(2),
-    Members(3),
+private enum class CampusRoute {
+    Main,
+    About,
+    Licenses,
+    Requests,
+    Chat,
+    GroupInfo,
+    Members,
 }
 
 @Composable
 internal fun CampusScreen(login: LoginViewModel, account: Account) {
     val context = LocalContext.current.applicationContext as Application
+    val view = LocalView.current
+    val density = LocalDensity.current
     val schedule = viewModel { CurriculumModel(context, login.api, account) }
     val inbox = viewModel { MessageModel(context, login.api, account) }
-    val tabs = Tab.entries
-    val pager = rememberPagerState { tabs.size }
-    val scope = rememberCoroutineScope()
-    val lists = tabs.associateWith { rememberLazyListState() }
-    val behaviors = tabs.associateWith { MiuixScrollBehavior() }
-    val dragging by pager.interactionSource.collectIsDraggedAsState()
-    val page = (if (dragging) pager.currentPage else pager.targetPage).coerceIn(tabs.indices)
-    val tab = tabs[page]
-    val navigate: (Int) -> Unit = { index ->
-        if (index != page) scope.launch(start = CoroutineStart.UNDISPATCHED) { pager.animateScrollToPage(index, animationSpec = tween(260)) }
-    }
-    val focus = LocalFocusManager.current
-    LaunchedEffect(pager, pager.settledPage) {
-        focus.clearFocus()
-    }
+    val tabState = rememberMochiTabScaffoldState()
 
     var startedOnce by remember { mutableStateOf(false) }
     LifecycleStartEffect(schedule, account.cloud) {
@@ -87,85 +67,162 @@ internal fun CampusScreen(login: LoginViewModel, account: Account) {
         onStopOrDispose { }
     }
 
-    val busy = when (tab) {
-        Tab.Curriculum -> schedule.busy
-        Tab.Messages -> inbox.loading
-        Tab.Me -> login.busy
-    }
-
-    val savedPages = rememberSaveableStateHolder()
     var showAbout by rememberSaveable { mutableStateOf(false) }
-    val route = when {
-        showAbout -> CampusRoute.About
-        inbox.page == MailPage.Requests -> CampusRoute.Requests
-        inbox.page == MailPage.Chat -> CampusRoute.Chat
-        inbox.page == MailPage.GroupInfo -> CampusRoute.GroupInfo
-        inbox.page == MailPage.Members -> CampusRoute.Members
-        else -> CampusRoute.Main
-    }
-    BackHandler(enabled = route == CampusRoute.Main && pager.settledPage > 0) { navigate(0) }
-    MessageObserver(inbox, route == CampusRoute.Main && tab == Tab.Messages)
+    var showLicenses by rememberSaveable { mutableStateOf(false) }
 
-    AnimatedContent(
-        targetState = route,
-        transitionSpec = { pageTransition(CampusRoute::depth) },
-        label = "campus",
-    ) { current ->
-        when (current) {
-            CampusRoute.About -> AboutPage(onBack = { showAbout = false }, active = route == CampusRoute.About)
-            CampusRoute.Requests -> MessageSubpage(inbox, MailPage.Requests, active = route == CampusRoute.Requests)
-            CampusRoute.Chat -> MessageSubpage(inbox, MailPage.Chat, active = route == CampusRoute.Chat)
-            CampusRoute.GroupInfo -> MessageSubpage(inbox, MailPage.GroupInfo, active = route == CampusRoute.GroupInfo)
-            CampusRoute.Members -> MessageSubpage(inbox, MailPage.Members, active = route == CampusRoute.Members)
-            CampusRoute.Main -> Scaffold(
-                modifier = Modifier.fillMaxSize(),
-                topBar = {
-                    TopAppBar(
-                        title = tab.label, scrollBehavior = behaviors.getValue(tab),
-                        actions = {
-                            if (tab == Tab.Messages && account.cloud) FriendMenu(inbox)
-                            if (tab == Tab.Curriculum || account.cloud) {
-                                Crossfade(busy, animationSpec = tween(140), label = "refresh") { running ->
-                                    if (running) Box(Modifier.padding(10.dp).size(24.dp)) { CircularProgressIndicator(size = 22.dp) }
-                                    else IconAction(CampusIcons.Refresh, "刷新") {
-                                        when (tab) {
-                                            Tab.Curriculum -> schedule.refresh()
-                                            Tab.Messages -> inbox.refresh()
-                                            Tab.Me -> login.refresh()
-                                        }
-                                    }
-                                }
-                            }
-                        },
-                    )
-                },
-                bottomBar = { CampusNavigation(page, navigate) },
-            ) { padding ->
-                HorizontalPager(
-                    pager, Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding),
-                    beyondViewportPageCount = 1,
-                ) { index ->
-                    val target = tabs[index]
-                    val active = route == CampusRoute.Main && pager.settledPage == index
-                    val side = if (target == Tab.Curriculum) 10.dp else 16.dp
-                    LazyColumn(
-                        state = lists.getValue(target), modifier = Modifier.fillMaxSize().nestedScroll(behaviors.getValue(target).nestedScrollConnection),
-                        contentPadding = PaddingValues(start = side, end = side, top = 12.dp, bottom = 14.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        login.error?.let { item { Notice(it) } }
-                        when (target) {
-                            Tab.Curriculum -> item(key = "curriculum") {
-                                savedPages.SaveableStateProvider("curriculum") {
-                                    CurriculumPage(schedule, login.api, account.token, active, inbox::open)
-                                }
-                            }
-                            Tab.Messages -> messagesPage(inbox, login::logout)
-                            Tab.Me -> accountPage(account, login, schedule) { showAbout = true }
-                        }
+    val backStack = remember(showAbout, showLicenses, inbox.page) {
+        when {
+            showLicenses -> listOf(CampusRoute.Main, CampusRoute.About, CampusRoute.Licenses)
+            showAbout -> listOf(CampusRoute.Main, CampusRoute.About)
+            inbox.page == MailPage.Requests -> listOf(CampusRoute.Main, CampusRoute.Requests)
+            inbox.page == MailPage.Chat -> listOf(CampusRoute.Main, CampusRoute.Chat)
+            inbox.page == MailPage.GroupInfo -> listOf(CampusRoute.Main, CampusRoute.Chat, CampusRoute.GroupInfo)
+            inbox.page == MailPage.Members -> listOf(CampusRoute.Main, CampusRoute.Chat, CampusRoute.GroupInfo, CampusRoute.Members)
+            else -> listOf(CampusRoute.Main)
+        }
+    }
+
+    val currentRoute = backStack.last()
+    TabLifecycleBridge(
+        tabState = tabState,
+        onMain = currentRoute == CampusRoute.Main,
+        inbox = inbox,
+    )
+
+    val pendingCount = if (account.cloud) inbox.contacts.incoming.size else 0
+    val tabItems = remember(pendingCount) { campusTabItems(pendingCount) }
+    val tabBarBehavior = remember {
+        MochiTabBarDefaults.behavior(hapticProfile = MochiHapticProfile.Off)
+    }
+
+    // Track drag-scrubbing across bottom tab bar slots without consuming pointer events,
+    // so dragging between tabs produces a subtle tick on every slot crossing.
+    val tabDragHapticModifier = Modifier.pointerInput(tabItems.size, view) {
+        val barZonePx = with(density) { 120.dp.toPx() }
+        val barIdealWidthPx = with(density) { (92.dp * tabItems.size).toPx() }
+        val barSidePaddingPx = with(density) { 20.dp.toPx() }
+        awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            if (down.position.y < size.height - barZonePx) return@awaitEachGesture
+            val barWidth = minOf(size.width - barSidePaddingPx * 2f, barIdealWidthPx).coerceAtLeast(1f)
+            val barLeft = (size.width - barWidth) / 2f
+            if (down.position.x < barLeft || down.position.x > barLeft + barWidth) return@awaitEachGesture
+
+            fun slotAt(x: Float): Int =
+                (((x - barLeft) / barWidth) * tabItems.size).toInt().coerceIn(0, tabItems.lastIndex)
+
+            var lastSlot = slotAt(down.position.x)
+            var dragged = false
+            val touchSlop = viewConfiguration.touchSlop
+            while (true) {
+                val event = awaitPointerEvent(PointerEventPass.Initial)
+                val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                if (!change.pressed) break
+                if (!dragged && (change.position - down.position).getDistance() > touchSlop) {
+                    dragged = true
+                }
+                if (dragged) {
+                    val slot = slotAt(change.position.x)
+                    if (slot != lastSlot) {
+                        lastSlot = slot
+                        performSubtleTabHaptic(context, view)
                     }
                 }
             }
         }
     }
+
+    MochiNavDisplay(
+        backStack = backStack,
+        onBack = {
+            when {
+                showLicenses -> showLicenses = false
+                showAbout -> showAbout = false
+                inbox.page != MailPage.Inbox && !inbox.busy -> inbox.back()
+            }
+        },
+        modifier = Modifier.fillMaxSize(),
+    ) { route ->
+        when (route) {
+            CampusRoute.About -> AboutPage(onLicenses = { showLicenses = true })
+            CampusRoute.Licenses -> LicensesPage()
+            CampusRoute.Requests -> MessageSubpage(inbox, MailPage.Requests, active = currentRoute == CampusRoute.Requests)
+            CampusRoute.Chat -> MessageSubpage(inbox, MailPage.Chat, active = currentRoute == CampusRoute.Chat)
+            CampusRoute.GroupInfo -> MessageSubpage(inbox, MailPage.GroupInfo, active = currentRoute == CampusRoute.GroupInfo)
+            CampusRoute.Members -> MessageSubpage(inbox, MailPage.Members, active = currentRoute == CampusRoute.Members)
+            CampusRoute.Main -> MochiTabScaffold(
+                items = tabItems,
+                modifier = tabDragHapticModifier,
+                state = tabState,
+                behavior = tabBarBehavior,
+                onSelect = { performSubtleTabHaptic(context, view) },
+                swipeBetweenTabs = false,
+                collapseOnScroll = true,
+            ) { index ->
+                when (Tab.entries[index]) {
+                    Tab.Curriculum -> MochiCompactTitleScaffold(
+                        title = Tab.Curriculum.label,
+                        actions = {
+                            RefreshBarAction(busy = schedule.busy, navId = "campus.refresh") {
+                                schedule.refresh()
+                            }
+                        },
+                    ) {
+                        login.error?.let { Notice(it) }
+                        CurriculumPage(
+                            model = schedule,
+                            api = login.api,
+                            token = account.token,
+                            active = currentRoute == CampusRoute.Main,
+                            openChat = inbox::open,
+                        )
+                    }
+
+                    Tab.Messages -> MochiLazyCompactTitleScaffold(
+                        title = Tab.Messages.label,
+                        actions = {
+                            if (account.cloud) {
+                                MessagesTopBarActions(model = inbox)
+                            }
+                        },
+                    ) {
+                        login.error?.let { item(key = "login-error") { Notice(it) } }
+                        messagesPage(inbox, login::logout)
+                    }
+
+                    Tab.Me -> MochiLazyCompactTitleScaffold(
+                        title = Tab.Me.label,
+                        actions = {
+                            if (account.cloud) {
+                                RefreshBarAction(busy = login.busy, navId = "campus.refresh") {
+                                    login.refresh()
+                                }
+                            }
+                        },
+                    ) {
+                        login.error?.let { item(key = "login-error") { Notice(it) } }
+                        accountPage(account, login, schedule) { showAbout = true }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TabLifecycleBridge(
+    tabState: MochiTabScaffoldState,
+    onMain: Boolean,
+    inbox: MessageModel,
+) {
+    val focus = LocalFocusManager.current
+    val selected = tabState.selectedIndex
+    LaunchedEffect(selected) {
+        focus.clearFocus()
+    }
+    BackHandler(enabled = onMain && selected > 0) {
+        tabState.select(0)
+    }
+    val onMessages = onMain && Tab.entries.getOrNull(selected) == Tab.Messages
+    MessageObserver(inbox, onMessages)
 }

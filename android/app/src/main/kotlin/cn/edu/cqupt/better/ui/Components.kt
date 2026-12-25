@@ -1,146 +1,91 @@
 package cn.edu.cqupt.better.ui
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import cn.edu.cqupt.better.data.characters
-import top.yukonga.miuix.kmp.basic.BasicComponent
-import top.yukonga.miuix.kmp.basic.Button
-import top.yukonga.miuix.kmp.basic.ButtonDefaults
-import top.yukonga.miuix.kmp.basic.Card
-import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.IconButton
-import top.yukonga.miuix.kmp.basic.PopupPositionProvider
-import top.yukonga.miuix.kmp.basic.Switch
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.TextField
-import top.yukonga.miuix.kmp.overlay.OverlayDialog
-import top.yukonga.miuix.kmp.overlay.OverlayListPopup
-import top.yukonga.miuix.kmp.theme.MiuixTheme
-
-@Composable
-internal fun Panel(
-    title: String? = null,
-    padding: Dp = 16.dp, content: @Composable ColumnScope.() -> Unit,
-) {
-    Card(modifier = Modifier.fillMaxWidth(), insideMargin = PaddingValues(padding)) {
-        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            if (title != null) Heading(title)
-            content()
-        }
-    }
-}
-
-@Composable
-internal fun Heading(text: String, modifier: Modifier = Modifier) {
-    Text(text, modifier, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-}
+import kotlinx.collections.immutable.persistentListOf
+import ui.feice.mochi.basic.MochiActivityIndicator
+import ui.feice.mochi.basic.MochiBarIconButton
+import ui.feice.mochi.basic.MochiButton
+import ui.feice.mochi.basic.MochiButtonDefaults
+import ui.feice.mochi.basic.MochiButtonStyle
+import ui.feice.mochi.basic.MochiDialog
+import ui.feice.mochi.basic.MochiDialogAction
+import ui.feice.mochi.basic.MochiDialogActionRole
+import ui.feice.mochi.basic.MochiDialogScrollContent
+import ui.feice.mochi.basic.MochiDialogTextField
+import ui.feice.mochi.basic.MochiTextField
+import ui.feice.mochi.basic.Text
+import ui.feice.mochi.effect.content.MochiBlurCrossfade
+import ui.feice.mochi.icons.MochiLucideIcon
+import ui.feice.mochi.list.MochiListCard
+import ui.feice.mochi.list.MochiListRow
+import ui.feice.mochi.list.MochiListSection
+import ui.feice.mochi.theme.MochiTheme
 
 @Composable
 internal fun Detail(text: String, modifier: Modifier = Modifier) {
-    Text(text, modifier, color = MiuixTheme.colorScheme.onSurfaceVariantSummary, fontSize = 14.sp)
-}
-
-@Composable
-internal fun Notice(text: String, error: Boolean = true) {
     Text(
-        text, Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-        color = if (error) MiuixTheme.colorScheme.error else MiuixTheme.colorScheme.primary,
-        fontSize = 14.sp,
+        text = text,
+        modifier = modifier,
+        color = MochiTheme.colorScheme.onSurfaceVariant,
+        style = MochiTheme.textStyles.footnote,
     )
 }
 
 @Composable
-internal fun ActionRow(
-    title: String, summary: String? = null, enabled: Boolean = true, danger: Boolean = false,
-    onClick: () -> Unit,
-) {
-    BasicComponent(
-        insideMargin = PaddingValues(0.dp),
-        onClick = onClick, onClickLabel = title, enabled = enabled,
-        endActions = {
-            Icon(CampusIcons.Forward, null, Modifier.size(16.dp), tint = MiuixTheme.colorScheme.onSurfaceVariantSummary)
-        },
-    ) {
-        Text(title, fontSize = 15.sp, color = if (danger) MiuixTheme.colorScheme.error else MiuixTheme.colorScheme.onSurface)
-        if (!summary.isNullOrBlank()) Detail(summary)
-    }
-}
-
-@Composable
-internal fun Toggle(
-    title: String, checked: Boolean, enabled: Boolean = true, summary: String? = null,
-    onChange: (Boolean) -> Unit,
-) {
-    BasicComponent(
-        insideMargin = PaddingValues(0.dp), onClick = { onChange(!checked) }, enabled = enabled,
-        endActions = { Switch(checked, onChange, enabled = enabled, modifier = Modifier.semantics { contentDescription = title }) },
-    ) {
-        Text(title, fontSize = 15.sp)
-        if (summary != null) Detail(summary)
-    }
-}
-
-@Composable
-internal fun ActionButton(
-    text: String, modifier: Modifier = Modifier, enabled: Boolean = true, primary: Boolean = false,
-    danger: Boolean = false, height: Dp = 48.dp, onClick: () -> Unit,
-) {
-    Button(
-        onClick = onClick, modifier = modifier, enabled = enabled, minHeight = height, minWidth = 44.dp,
-        insideMargin = PaddingValues(horizontal = 12.dp, vertical = 9.dp),
-        colors = if (primary) ButtonDefaults.buttonColorsPrimary() else ButtonDefaults.buttonColors(),
-    ) {
-        if (danger) Text(text, color = MiuixTheme.colorScheme.error) else Text(text)
-    }
-}
-
-@Composable
-internal fun IconAction(
-    icon: ImageVector, description: String, enabled: Boolean = true,
-    onClick: () -> Unit,
-) {
-    IconButton(onClick = onClick, enabled = enabled, minHeight = 44.dp, minWidth = 44.dp) {
-        Icon(icon, description, Modifier.size(22.dp))
-    }
+internal fun Notice(text: String, error: Boolean = true, modifier: Modifier = Modifier) {
+    Text(
+        text = text,
+        modifier = modifier.semantics { liveRegion = LiveRegionMode.Polite },
+        color = if (error) MochiTheme.colorScheme.error else MochiTheme.colorScheme.primary,
+        style = MochiTheme.textStyles.footnote,
+    )
 }
 
 @Composable
 internal fun Field(
-    label: String, value: String, onChange: (String) -> Unit,
-    modifier: Modifier = Modifier, enabled: Boolean = true, maxLength: Int = 200,
-    numeric: Boolean = false, next: Boolean = false, maxLines: Int = 1, onSubmit: (() -> Unit)? = null,
+    label: String,
+    value: String,
+    onChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    maxLength: Int = 200,
+    numeric: Boolean = false,
+    next: Boolean = false,
+    maxLines: Int = 1,
+    onSubmit: (() -> Unit)? = null,
 ) {
-    TextField(
+    MochiTextField(
         value = value,
         onValueChange = {
             if (it.characters() <= maxLength && (!numeric || it.all { ch -> ch in '0'..'9' })) onChange(it)
         },
-        label = label, useLabelAsPlaceholder = true,
+        placeholder = label,
         modifier = modifier.fillMaxWidth(),
-        enabled = enabled, singleLine = maxLines == 1, maxLines = maxLines,
+        enabled = enabled,
+        singleLine = maxLines == 1,
+        maxLines = maxLines,
         keyboardOptions = KeyboardOptions(
             keyboardType = if (numeric) KeyboardType.Number else KeyboardType.Text,
             imeAction = when {
@@ -154,16 +99,53 @@ internal fun Field(
 }
 
 @Composable
-internal fun ActionMenu(
-    show: Boolean, onDismiss: () -> Unit,
-    alignment: PopupPositionProvider.Align = PopupPositionProvider.Align.End,
-    content: @Composable ColumnScope.() -> Unit,
+internal fun DialogField(
+    label: String,
+    value: String,
+    onChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    maxLength: Int = 200,
+    numeric: Boolean = false,
+    next: Boolean = false,
+    autoFocus: Boolean = false,
+    onSubmit: (() -> Unit)? = null,
 ) {
-    OverlayListPopup(
-        show = show, onDismissRequest = onDismiss, minWidth = 204.dp, alignment = alignment,
-    ) {
-        Card(insideMargin = PaddingValues(horizontal = 18.dp, vertical = 10.dp)) {
-            Column(content = content)
+    MochiDialogTextField(
+        value = value,
+        onValueChange = {
+            if (enabled && it.characters() <= maxLength && (!numeric || it.all { ch -> ch in '0'..'9' })) onChange(it)
+        },
+        placeholder = label,
+        modifier = modifier,
+        autoFocus = autoFocus,
+        keyboardOptions = KeyboardOptions(
+            keyboardType = if (numeric) KeyboardType.Number else KeyboardType.Text,
+            imeAction = if (next) ImeAction.Next else ImeAction.Done,
+        ),
+        keyboardActions = if (onSubmit == null) KeyboardActions.Default else KeyboardActions(onDone = { onSubmit() }),
+    )
+}
+
+@Composable
+internal fun RefreshBarAction(
+    busy: Boolean,
+    navId: String = "campus.refresh",
+    onRefresh: () -> Unit,
+) {
+    MochiBlurCrossfade(busy) { running ->
+        if (running) {
+            Box(Modifier.size(MochiButtonDefaults.BarItemSize), contentAlignment = Alignment.Center) {
+                MochiActivityIndicator(size = 20.dp)
+            }
+        } else {
+            MochiBarIconButton(
+                onClick = onRefresh,
+                navId = navId,
+                contentKey = "refresh",
+            ) {
+                MochiLucideIcon("refresh-cw", size = 20.dp, contentDescription = "刷新")
+            }
         }
     }
 }
@@ -176,25 +158,77 @@ internal fun Modal(
     onConfirm: (() -> Unit)? = null,
     busy: Boolean = false,
     enabled: Boolean = true,
+    destructive: Boolean = false,
     error: String? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    OverlayDialog(
-        show = true, title = title,
-        onDismissRequest = { if (!busy) onDismiss() },
+    var keepOpenAfterClick by remember { mutableStateOf(false) }
+    val actions = if (onConfirm != null) {
+        persistentListOf(
+            MochiDialogAction(
+                label = "取消",
+                role = MochiDialogActionRole.Cancel,
+                enabled = !busy,
+                onClick = { keepOpenAfterClick = false },
+            ),
+            MochiDialogAction(
+                label = if (busy) "处理中…" else confirm,
+                role = if (destructive) MochiDialogActionRole.Destructive else MochiDialogActionRole.Primary,
+                enabled = enabled && !busy,
+                onClick = {
+                    keepOpenAfterClick = true
+                    onConfirm()
+                },
+            ),
+        )
+    } else {
+        persistentListOf(
+            MochiDialogAction(
+                label = confirm,
+                role = MochiDialogActionRole.Primary,
+                enabled = enabled && !busy,
+            ),
+        )
+    }
+
+    MochiDialog(
+        visible = true,
+        onDismissRequest = {
+            if (keepOpenAfterClick) {
+                keepOpenAfterClick = false
+            } else if (!busy) {
+                onDismiss()
+            }
+        },
+        title = title,
+        dismissOnBack = !busy,
+        actions = actions,
     ) {
-        Column(Modifier.heightIn(max = 560.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            Column(
-                Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(12.dp), content = content,
-            )
-            error?.let { Notice(it) }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                if (onConfirm != null) ActionButton("取消", Modifier.weight(1f), !busy, onClick = onDismiss)
-                ActionButton(
-                    if (busy) "处理中…" else confirm, Modifier.weight(1f), enabled && !busy, primary = true,
-                    onClick = onConfirm ?: onDismiss,
-                )
+        MochiDialogScrollContent {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                content()
+                error?.let { Notice(it) }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun ErrorBannerSection(error: String, busy: Boolean = false, onRetry: (() -> Unit)? = null) {
+    MochiListCard {
+        Column(
+            Modifier.fillMaxWidth().padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Notice(error)
+            if (onRetry != null) {
+                MochiButton(
+                    onClick = onRetry,
+                    enabled = !busy,
+                    style = MochiButtonStyle.Tonal,
+                ) {
+                    Text("重新加载")
+                }
             }
         }
     }

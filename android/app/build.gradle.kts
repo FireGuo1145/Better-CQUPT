@@ -56,6 +56,18 @@ android {
     }
     buildTypes {
         debug {
+            applicationIdSuffix = ".mochi"
+            buildConfigField("String", "TEST_SERVER", "\"$debugBaseUrl\"")
+        }
+        create("preview") {
+            initWith(getByName("release"))
+            applicationIdSuffix = ".mochi"
+            isDebuggable = false
+            isMinifyEnabled = true
+            isShrinkResources = false
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            signingConfig = signingConfigs.getByName("debug")
+            matchingFallbacks += listOf("release", "debug")
             buildConfigField("String", "TEST_SERVER", "\"$debugBaseUrl\"")
         }
         release {
@@ -84,7 +96,9 @@ dependencies {
     implementation(libs.compose.ui)
     implementation(libs.compose.foundation)
     implementation(libs.compose.animation)
-    implementation(libs.miuix.ui)
+    implementation(libs.mochi.compose)
+    implementation(libs.mochi.icons)
+    implementation(libs.kotlinx.collections.immutable)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.coroutines.android)

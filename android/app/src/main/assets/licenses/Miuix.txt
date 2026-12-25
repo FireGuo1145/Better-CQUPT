@@ -1,5 +1,0 @@
-Miuix 0.9.4 by compose-miuix-ui
-https://github.com/compose-miuix-ui/miuix
-
-Distributed under the Apache License, Version 2.0.
-See Apache-2.0.txt in this directory.
